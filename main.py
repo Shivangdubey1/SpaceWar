@@ -7,63 +7,99 @@ W, H = 600, 750
 screen = pygame.display.set_mode((W, H))
 pygame.display.set_caption("Mini Space Shooter")
 clock = pygame.time.Clock()
-font = pygame.font.SysFont("consolas", 24, bold=True)
+font = pygame.font.SysFont("consolas", 22, bold=True)
 
-stars = [[random.randint(0, W), random.randint(0, H), random.randint(1, 3)] for _ in range(50)]
+stars = [[random.randint(0, W), random.randint(0, H), random.randint(1, 3)] for _ in range(55)]
 
 
 def reset():
-    return pygame.Rect(W // 2 - 20, H - 70, 40, 40), [], [], 0, 1, 0, False
+    return pygame.Rect(W // 2 - 20, H - 80, 40, 40), 3, 0.0, [], [], [], [], 0, 1, 0.0, False
 
 
-player, bullets, enemies, score, level, spawn_timer, game_over = reset()
-shoot_cd = 0
+player, hp, invuln, bullets, e_bullets, enemies, particles, score, level, spawn_timer, game_over = reset()
+shoot_cd = 0.0
+
+
+def explode(x, y, count, color):
+    for _ in range(count):
+        particles.append([x, y, random.uniform(-160, 160), random.uniform(-160, 160), 0.4, color])
+
 
 while True:
-    dt = clock.tick(60) / 1000.0
+    dt = min(clock.tick(60) / 1000.0, 0.05)
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             pygame.quit()
             sys.exit()
         if game_over and event.type == pygame.KEYDOWN and event.key == pygame.K_r:
-            player, bullets, enemies, score, level, spawn_timer, game_over = reset()
+            player, hp, invuln, bullets, e_bullets, enemies, particles, score, level, spawn_timer, game_over = reset()
 
     keys = pygame.key.get_pressed()
     for s in stars:
         s[1] = (s[1] + s[2] * 50 * dt) % H
 
     if not game_over:
+        invuln = max(0.0, invuln - dt)
+        shoot_cd = max(0.0, shoot_cd - dt)
+
         if keys[pygame.K_LEFT] or keys[pygame.K_a]:
             player.x = max(0, player.x - 360 * dt)
         if keys[pygame.K_RIGHT] or keys[pygame.K_d]:
             player.x = min(W - player.w, player.x + 360 * dt)
+        if keys[pygame.K_UP] or keys[pygame.K_w]:
+            player.y = max(60, player.y - 300 * dt)
+        if keys[pygame.K_DOWN] or keys[pygame.K_s]:
+            player.y = min(H - player.h - 10, player.y + 300 * dt)
 
-        shoot_cd = max(0, shoot_cd - dt)
         if keys[pygame.K_SPACE] and shoot_cd == 0:
             bullets.append(pygame.Rect(player.centerx - 3, player.top - 12, 6, 14))
-            shoot_cd = 0.2
+            shoot_cd = 0.18
 
         spawn_timer -= dt
         if spawn_timer <= 0:
             is_big = random.random() < 0.25
             size = (64, 50) if is_big else (32, 32)
-            hp = 4 + level if is_big else 1
-            speed = (80 if is_big else 160) + level * 15
-            rect = pygame.Rect(random.randint(10, W - size[0] - 10), -size[1], *size)
-            enemies.append({"rect": rect, "hp": hp, "big": is_big, "speed": speed})
-            spawn_timer = max(0.35, 1.1 - level * 0.08)
+            e_hp = 4 + level if is_big else 1
+            speed = (85 if is_big else 160) + level * 15
+            rect = pygame.Rect(random.randint(15, W - size[0] - 15), -size[1], *size)
+            enemies.append({"rect": rect, "hp": e_hp, "max_hp": e_hp, "big": is_big, "speed": speed, "cd": 1.2})
+            spawn_timer = max(0.35, 1.05 - level * 0.08)
 
         for b in bullets[:]:
-            b.y -= 650 * dt
+            b.y -= 680 * dt
             if b.bottom < 0:
                 bullets.remove(b)
 
+        for eb in e_bullets[:]:
+            eb.y += (320 + level * 20) * dt
+            if eb.top > H:
+                e_bullets.remove(eb)
+            elif eb.colliderect(player) and invuln == 0:
+                hp -= 1
+                invuln = 1.0
+                explode(player.centerx, player.centery, 12, (255, 160, 50))
+                e_bullets.remove(eb)
+                if hp <= 0:
+                    game_over = True
+
         for e in enemies[:]:
             e["rect"].y += e["speed"] * dt
+            if e["big"]:
+                e["cd"] -= dt
+                if e["cd"] <= 0 and e["rect"].top > 10:
+                    e_bullets.append(pygame.Rect(e["rect"].centerx - 3, e["rect"].bottom, 6, 12))
+                    e["cd"] = max(0.8, 1.8 - level * 0.1)
+
             if e["rect"].top > H:
                 enemies.remove(e)
-            elif e["rect"].colliderect(player):
-                game_over = True
+            elif e["rect"].colliderect(player) and invuln == 0:
+                hp -= 1
+                invuln = 1.0
+                explode(player.centerx, player.centery, 12, (255, 160, 50))
+                if not e["big"]:
+                    enemies.remove(e)
+                if hp <= 0:
+                    game_over = True
 
         for b in bullets[:]:
             for e in enemies[:]:
@@ -71,28 +107,50 @@ while True:
                     e["hp"] -= 1
                     if b in bullets:
                         bullets.remove(b)
+                    explode(b.centerx, b.top, 4, (255, 230, 80))
                     if e["hp"] <= 0:
+                        explode(e["rect"].centerx, e["rect"].centery, 18 if e["big"] else 8, (255, 120, 60))
                         score += 3 if e["big"] else 1
                         level = 1 + score // 15
                         enemies.remove(e)
                     break
 
+        for pt in particles[:]:
+            pt[0] += pt[2] * dt
+            pt[1] += pt[3] * dt
+            pt[4] -= dt
+            if pt[4] <= 0:
+                particles.remove(pt)
+
     screen.fill((8, 10, 24))
     for x, y, r in stars:
         pygame.draw.circle(screen, (180, 190, 220), (int(x), int(y)), r)
 
-    if not game_over:
-        pts = [(player.centerx, player.top), (player.right, player.bottom), (player.left, player.bottom)]
+    for pt in particles:
+        pygame.draw.circle(screen, pt[5], (int(pt[0]), int(pt[1])), max(1, int(pt[4] * 12)))
+
+    if not game_over and (invuln == 0 or int(invuln * 14) % 2 == 0):
+        pts = [(player.centerx, player.top), (player.right, player.bottom), (player.centerx, player.bottom - 8), (player.left, player.bottom)]
         pygame.draw.polygon(screen, (60, 200, 255), pts)
+        pygame.draw.circle(screen, (255, 180, 50), (player.centerx, player.bottom + 3), random.randint(3, 6))
 
     for b in bullets:
-        pygame.draw.rect(screen, (255, 230, 80), b)
-    for e in enemies:
-        color = (190, 70, 255) if e["big"] else (255, 70, 90)
-        pygame.draw.rect(screen, color, e["rect"], border_radius=6)
+        pygame.draw.rect(screen, (255, 230, 80), b, border_radius=3)
+    for eb in e_bullets:
+        pygame.draw.rect(screen, (255, 70, 90), eb, border_radius=3)
 
-    screen.blit(font.render(f"Score: {score}  Level: {level}", True, (240, 245, 255)), (15, 15))
+    for e in enemies:
+        r = e["rect"]
+        if e["big"]:
+            pygame.draw.rect(screen, (175, 65, 255), r, border_radius=8)
+            pygame.draw.rect(screen, (60, 60, 80), (r.x, r.y - 10, r.w, 5))
+            pygame.draw.rect(screen, (255, 70, 90), (r.x, r.y - 10, int(r.w * (e["hp"] / e["max_hp"])), 5))
+        else:
+            pts = [(r.centerx, r.bottom), (r.left, r.top), (r.right, r.top)]
+            pygame.draw.polygon(screen, (255, 70, 90), pts)
+
+    screen.blit(font.render(f"Score: {score}   Level: {level}   HP: {hp}", True, (240, 245, 255)), (15, 15))
     if game_over:
-        screen.blit(font.render("GAME OVER - Press R to Restart", True, (255, 80, 80)), (95, H // 2))
+        screen.blit(font.render("GAME OVER - Press R to Restart", True, (255, 80, 80)), (110, H // 2))
 
     pygame.display.flip()
