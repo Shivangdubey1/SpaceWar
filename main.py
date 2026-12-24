@@ -13,7 +13,8 @@ stars = [[random.randint(0, W), random.randint(0, H), random.randint(1, 3)] for 
 
 
 def reset():
-    return pygame.Rect(W // 2 - 20, H - 80, 40, 40), 3, 0.0, [], [], [], [], 0, 1, 0.0, False
+    # Easier: 5 starting HP instead of 3
+    return pygame.Rect(W // 2 - 20, H - 80, 40, 40), 5, 0.0, [], [], [], [], 0, 1, 0.0, False
 
 
 player, hp, invuln, bullets, e_bullets, enemies, particles, score, level, spawn_timer, game_over = reset()
@@ -43,40 +44,40 @@ while True:
         shoot_cd = max(0.0, shoot_cd - dt)
 
         if keys[pygame.K_LEFT] or keys[pygame.K_a]:
-            player.x = max(0, player.x - 360 * dt)
+            player.x = max(0, player.x - 400 * dt)
         if keys[pygame.K_RIGHT] or keys[pygame.K_d]:
-            player.x = min(W - player.w, player.x + 360 * dt)
+            player.x = min(W - player.w, player.x + 400 * dt)
         if keys[pygame.K_UP] or keys[pygame.K_w]:
-            player.y = max(60, player.y - 300 * dt)
+            player.y = max(60, player.y - 340 * dt)
         if keys[pygame.K_DOWN] or keys[pygame.K_s]:
-            player.y = min(H - player.h - 10, player.y + 300 * dt)
+            player.y = min(H - player.h - 10, player.y + 340 * dt)
 
         if keys[pygame.K_SPACE] and shoot_cd == 0:
             bullets.append(pygame.Rect(player.centerx - 3, player.top - 12, 6, 14))
-            shoot_cd = 0.18
+            shoot_cd = 0.14  # Slightly faster firing
 
         spawn_timer -= dt
         if spawn_timer <= 0:
-            is_big = random.random() < 0.25
+            is_big = random.random() < 0.18  # Fewer big enemies (was 0.25)
             size = (64, 50) if is_big else (32, 32)
-            e_hp = 4 + level if is_big else 1
-            speed = (85 if is_big else 160) + level * 15
+            e_hp = (2 + level // 2) if is_big else 1  # Tankier big ships toned down
+            speed = (75 if is_big else 130) + level * 10
             rect = pygame.Rect(random.randint(15, W - size[0] - 15), -size[1], *size)
-            enemies.append({"rect": rect, "hp": e_hp, "max_hp": e_hp, "big": is_big, "speed": speed, "cd": 1.2})
-            spawn_timer = max(0.35, 1.05 - level * 0.08)
+            enemies.append({"rect": rect, "hp": e_hp, "max_hp": e_hp, "big": is_big, "speed": speed, "cd": 1.6})
+            spawn_timer = max(0.55, 1.25 - level * 0.06)  # Slower spawn ramp
 
         for b in bullets[:]:
-            b.y -= 680 * dt
+            b.y -= 720 * dt
             if b.bottom < 0:
                 bullets.remove(b)
 
         for eb in e_bullets[:]:
-            eb.y += (320 + level * 20) * dt
+            eb.y += (250 + level * 14) * dt  # Slower enemy shots
             if eb.top > H:
                 e_bullets.remove(eb)
             elif eb.colliderect(player) and invuln == 0:
                 hp -= 1
-                invuln = 1.0
+                invuln = 1.4  # Longer recovery window after a hit
                 explode(player.centerx, player.centery, 12, (255, 160, 50))
                 e_bullets.remove(eb)
                 if hp <= 0:
@@ -88,13 +89,13 @@ while True:
                 e["cd"] -= dt
                 if e["cd"] <= 0 and e["rect"].top > 10:
                     e_bullets.append(pygame.Rect(e["rect"].centerx - 3, e["rect"].bottom, 6, 12))
-                    e["cd"] = max(0.8, 1.8 - level * 0.1)
+                    e["cd"] = max(1.2, 2.3 - level * 0.08)
 
             if e["rect"].top > H:
                 enemies.remove(e)
             elif e["rect"].colliderect(player) and invuln == 0:
                 hp -= 1
-                invuln = 1.0
+                invuln = 1.4
                 explode(player.centerx, player.centery, 12, (255, 160, 50))
                 if not e["big"]:
                     enemies.remove(e)
@@ -111,7 +112,7 @@ while True:
                     if e["hp"] <= 0:
                         explode(e["rect"].centerx, e["rect"].centery, 18 if e["big"] else 8, (255, 120, 60))
                         score += 3 if e["big"] else 1
-                        level = 1 + score // 15
+                        level = 1 + score // 20  # Slower level-up pacing (was 15)
                         enemies.remove(e)
                     break
 
