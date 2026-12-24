@@ -19,6 +19,22 @@ def reset():
 
 player, hp, invuln, bullets, e_bullets, enemies, particles, score, level, spawn_timer, game_over = reset()
 shoot_cd = 0.0
+bg_y = 0.0
+bg_scroll_speed = 45.0
+
+
+def load_scaled_image(path, size, alpha=False):
+    try:
+        img = pygame.image.load(path)
+        img = img.convert_alpha() if alpha else img.convert()
+        return pygame.transform.smoothscale(img, size)
+    except pygame.error as exc:
+        print(f"Warning: could not load '{path}' ({exc}). Using fallback.")
+        return None
+
+
+bg_img = load_scaled_image("assets/background.png", (W, H), alpha=False)
+plane_img = load_scaled_image("assets/plane.png", (player.w, player.h), alpha=True)
 
 
 def explode(x, y, count, color):
@@ -36,6 +52,7 @@ while True:
             player, hp, invuln, bullets, e_bullets, enemies, particles, score, level, spawn_timer, game_over = reset()
 
     keys = pygame.key.get_pressed()
+    bg_y = (bg_y + bg_scroll_speed * dt) % H
     for s in stars:
         s[1] = (s[1] + s[2] * 50 * dt) % H
 
@@ -123,7 +140,14 @@ while True:
             if pt[4] <= 0:
                 particles.remove(pt)
 
-    screen.fill((8, 10, 24))
+    # Scrolling background with fallback
+    if bg_img is not None:
+        draw_y = int(bg_y)
+        screen.blit(bg_img, (0, draw_y - H))
+        screen.blit(bg_img, (0, draw_y))
+    else:
+        screen.fill((8, 10, 24))
+
     for x, y, r in stars:
         pygame.draw.circle(screen, (180, 190, 220), (int(x), int(y)), r)
 
@@ -131,8 +155,16 @@ while True:
         pygame.draw.circle(screen, pt[5], (int(pt[0]), int(pt[1])), max(1, int(pt[4] * 12)))
 
     if not game_over and (invuln == 0 or int(invuln * 14) % 2 == 0):
-        pts = [(player.centerx, player.top), (player.right, player.bottom), (player.centerx, player.bottom - 8), (player.left, player.bottom)]
-        pygame.draw.polygon(screen, (60, 200, 255), pts)
+        if plane_img is not None:
+            screen.blit(plane_img, player.topleft)
+        else:
+            pts = [
+                (player.centerx, player.top),
+                (player.right, player.bottom),
+                (player.centerx, player.bottom - 8),
+                (player.left, player.bottom),
+            ]
+            pygame.draw.polygon(screen, (60, 200, 255), pts)
         pygame.draw.circle(screen, (255, 180, 50), (player.centerx, player.bottom + 3), random.randint(3, 6))
 
     for b in bullets:
